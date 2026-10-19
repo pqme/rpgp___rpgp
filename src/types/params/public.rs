@@ -28,6 +28,12 @@ mod ml_dsa87_ed448;
 mod ml_kem1024_x448;
 #[cfg(feature = "draft-pqc")]
 mod ml_kem768_x25519;
+#[cfg(feature = "draft-pqc")]
+mod slh_dsa_shake128f;
+#[cfg(feature = "draft-pqc")]
+mod slh_dsa_shake128s;
+#[cfg(feature = "draft-pqc")]
+mod slh_dsa_shake256s;
 
 pub use self::{
     dsa::DsaPublicParams, ecdh::EcdhPublicParams, ecdsa::EcdsaPublicParams,
@@ -39,6 +45,8 @@ pub use self::{
 pub use self::{
     ml_dsa65_ed25519::MlDsa65Ed25519PublicParams, ml_dsa87_ed448::MlDsa87Ed448PublicParams,
     ml_kem1024_x448::MlKem1024X448PublicParams, ml_kem768_x25519::MlKem768X25519PublicParams,
+    slh_dsa_shake128f::SlhDsaShake128fPublicParams, slh_dsa_shake128s::SlhDsaShake128sPublicParams,
+    slh_dsa_shake256s::SlhDsaShake256sPublicParams,
 };
 use super::PlainSecretParams;
 
@@ -63,6 +71,12 @@ pub enum PublicParams {
     MlDsa65Ed25519(MlDsa65Ed25519PublicParams),
     #[cfg(feature = "draft-pqc")]
     MlDsa87Ed448(MlDsa87Ed448PublicParams),
+    #[cfg(feature = "draft-pqc")]
+    SlhDsaShake128s(SlhDsaShake128sPublicParams),
+    #[cfg(feature = "draft-pqc")]
+    SlhDsaShake128f(SlhDsaShake128fPublicParams),
+    #[cfg(feature = "draft-pqc")]
+    SlhDsaShake256s(SlhDsaShake256sPublicParams),
     Unknown {
         #[debug("{}", hex::encode(data))]
         data: Bytes,
@@ -90,6 +104,12 @@ impl TryFrom<&PlainSecretParams> for PublicParams {
             PlainSecretParams::MlDsa65Ed25519(ref p) => Ok(Self::MlDsa65Ed25519(p.into())),
             #[cfg(feature = "draft-pqc")]
             PlainSecretParams::MlDsa87Ed448(ref p) => Ok(Self::MlDsa87Ed448(p.into())),
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::SlhDsaShake128s(ref p) => Ok(Self::SlhDsaShake128s(p.into())),
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::SlhDsaShake128f(ref p) => Ok(Self::SlhDsaShake128f(p.into())),
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::SlhDsaShake256s(ref p) => Ok(Self::SlhDsaShake256s(p.into())),
             PlainSecretParams::X448(ref p) => Ok(Self::X448(p.into())),
             PlainSecretParams::Ed448(ref p) => Ok(Self::Ed448(p.into())),
             PlainSecretParams::Unknown { pub_params, .. } => Ok(Self::Unknown {
@@ -173,6 +193,21 @@ impl PublicParams {
                 let params = MlDsa87Ed448PublicParams::try_from_reader(i)?;
                 Ok(PublicParams::MlDsa87Ed448(params))
             }
+            #[cfg(feature = "draft-pqc")]
+            PublicKeyAlgorithm::SlhDsaShake128s => {
+                let params = SlhDsaShake128sPublicParams::try_from_reader(i)?;
+                Ok(PublicParams::SlhDsaShake128s(params))
+            }
+            #[cfg(feature = "draft-pqc")]
+            PublicKeyAlgorithm::SlhDsaShake128f => {
+                let params = SlhDsaShake128fPublicParams::try_from_reader(i)?;
+                Ok(PublicParams::SlhDsaShake128f(params))
+            }
+            #[cfg(feature = "draft-pqc")]
+            PublicKeyAlgorithm::SlhDsaShake256s => {
+                let params = SlhDsaShake256sPublicParams::try_from_reader(i)?;
+                Ok(PublicParams::SlhDsaShake256s(params))
+            }
             PublicKeyAlgorithm::DiffieHellman
             | PublicKeyAlgorithm::Private100
             | PublicKeyAlgorithm::Private101
@@ -212,6 +247,12 @@ impl PublicParams {
             PublicParams::MlDsa65Ed25519(_) => HashAlgorithm::Sha3_256,
             #[cfg(feature = "draft-pqc")]
             PublicParams::MlDsa87Ed448(_) => HashAlgorithm::Sha3_512,
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::SlhDsaShake128s(_) => HashAlgorithm::Sha3_256,
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::SlhDsaShake128f(_) => HashAlgorithm::Sha3_256,
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::SlhDsaShake256s(_) => HashAlgorithm::Sha3_512,
 
             // Not actually signing capable
             PublicParams::Elgamal(_)
@@ -288,6 +329,18 @@ impl Serialize for PublicParams {
             PublicParams::MlDsa87Ed448(params) => {
                 params.to_writer(writer)?;
             }
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::SlhDsaShake128s(params) => {
+                params.to_writer(writer)?;
+            }
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::SlhDsaShake128f(params) => {
+                params.to_writer(writer)?;
+            }
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::SlhDsaShake256s(params) => {
+                params.to_writer(writer)?;
+            }
             PublicParams::Unknown { ref data } => {
                 writer.write_all(data)?;
             }
@@ -343,6 +396,18 @@ impl Serialize for PublicParams {
             }
             #[cfg(feature = "draft-pqc")]
             PublicParams::MlDsa87Ed448(params) => {
+                sum += params.write_len();
+            }
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::SlhDsaShake128s(params) => {
+                sum += params.write_len();
+            }
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::SlhDsaShake128f(params) => {
+                sum += params.write_len();
+            }
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::SlhDsaShake256s(params) => {
                 sum += params.write_len();
             }
             PublicParams::Unknown { ref data } => {
@@ -449,6 +514,18 @@ mod tests {
                 #[cfg(feature = "draft-pqc")]
                 PublicKeyAlgorithm::MlDsa87Ed448 => any::<MlDsa87Ed448PublicParams>()
                     .prop_map(PublicParams::MlDsa87Ed448)
+                    .boxed(),
+                #[cfg(feature = "draft-pqc")]
+                PublicKeyAlgorithm::SlhDsaShake128s => any::<SlhDsaShake128sPublicParams>()
+                    .prop_map(PublicParams::SlhDsaShake128s)
+                    .boxed(),
+                #[cfg(feature = "draft-pqc")]
+                PublicKeyAlgorithm::SlhDsaShake128f => any::<SlhDsaShake128fPublicParams>()
+                    .prop_map(PublicParams::SlhDsaShake128f)
+                    .boxed(),
+                #[cfg(feature = "draft-pqc")]
+                PublicKeyAlgorithm::SlhDsaShake256s => any::<SlhDsaShake256sPublicParams>()
+                    .prop_map(PublicParams::SlhDsaShake256s)
                     .boxed(),
                 _ => {
                     unimplemented!("{:?}", args)

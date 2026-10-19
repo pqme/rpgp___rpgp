@@ -260,6 +260,49 @@ impl PubKeyInner {
             );
         }
 
+        #[cfg(feature = "draft-pqc")]
+        if version != KeyVersion::V6 {
+            if matches!(public_params, PublicParams::MlKem1024X448(_)) {
+                bail!(
+                    "ML-KEM-1024+X448 is illegal for key version {}",
+                    u8::from(version)
+                );
+            }
+
+            if matches!(public_params, PublicParams::MlDsa65Ed25519(_)) {
+                bail!(
+                    "ML-DSA-65+Ed25519 is illegal for key version {}",
+                    u8::from(version)
+                );
+            }
+
+            if matches!(public_params, PublicParams::MlDsa87Ed448(_)) {
+                bail!(
+                    "ML-DSA-87+Ed448 is illegal for key version {}",
+                    u8::from(version)
+                );
+            }
+
+            if matches!(public_params, PublicParams::SlhDsaShake128s(_)) {
+                bail!(
+                    "SLH-DSA-SHAKE-128s is illegal for key version {}",
+                    u8::from(version)
+                );
+            }
+            if matches!(public_params, PublicParams::SlhDsaShake128f(_)) {
+                bail!(
+                    "SLH-DSA-SHAKE-128f is illegal for key version {}",
+                    u8::from(version)
+                );
+            }
+            if matches!(public_params, PublicParams::SlhDsaShake256s(_)) {
+                bail!(
+                    "SLH-DSA-SHAKE-256s is illegal for key version {}",
+                    u8::from(version)
+                );
+            }
+        }
+
         Ok(Self {
             version,
             algorithm,
@@ -492,6 +535,18 @@ pub(crate) fn encrypt<R: rand::CryptoRng + rand::Rng, K: PublicKeyTrait>(
         #[cfg(feature = "draft-pqc")]
         PublicParams::MlDsa87Ed448(_) => {
             bail!("ML DSA 87 ED448 is only used for signing")
+        }
+        #[cfg(feature = "draft-pqc")]
+        PublicParams::SlhDsaShake128s(_) => {
+            bail!("SLH DSA Shake 128s is only used for signing")
+        }
+        #[cfg(feature = "draft-pqc")]
+        PublicParams::SlhDsaShake128f(_) => {
+            bail!("SLH DSA Shake 128f is only used for signing")
+        }
+        #[cfg(feature = "draft-pqc")]
+        PublicParams::SlhDsaShake256s(_) => {
+            bail!("SLH DSA Shake 256s is only used for signing")
         }
         PublicParams::Unknown { .. } => bail!("Unknown algorithm"),
     }
@@ -741,6 +796,18 @@ impl PublicKeyTrait for PubKeyInner {
                 hashed,
                 sig.try_into()?,
             ),
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::SlhDsaShake128s(ref params) => {
+                crypto::slh_dsa_shake128s::verify(&params.key, hash, hashed, sig.try_into()?)
+            }
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::SlhDsaShake128f(ref params) => {
+                crypto::slh_dsa_shake128f::verify(&params.key, hash, hashed, sig.try_into()?)
+            }
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::SlhDsaShake256s(ref params) => {
+                crypto::slh_dsa_shake256s::verify(&params.key, hash, hashed, sig.try_into()?)
+            }
             PublicParams::X25519 { .. } => {
                 bail!("X25519 can not be used for verify operations");
             }

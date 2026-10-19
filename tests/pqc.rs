@@ -399,3 +399,156 @@ fn test_a_4_4_detached_signature() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn test_a_5_1_transferable_secret_key() -> TestResult {
+    // Sample SLH-DSA-128s with ML-KEM-768+X25519 Data
+
+    TestCase::TransferableSecretKey {
+        source: "./tests/pqc/v6-slhdsa-128s-sample-sk.asc",
+        primary_key_alg: PublicKeyAlgorithm::SlhDsaShake128s,
+        primary_key_fp: "e761d4ec762a5f9c35f72b0c8a030c184b903c35459e74b25341b245819ab3fe",
+        sub_keys: vec![(
+            "1090ff914d4fb0a40eb3354aeec8575609f0f72e6ad881f54e94932cd78227f6",
+            PublicKeyAlgorithm::MlKem768X25519,
+        )],
+    }
+    .test()
+}
+
+#[test]
+fn test_a_5_2_transferable_public_key() -> TestResult {
+    TestCase::TransferablePublicKey {
+        source: "./tests/pqc/v6-slhdsa-128s-sample-pk.asc",
+        primary_key_alg: PublicKeyAlgorithm::SlhDsaShake128s,
+        sub_keys: vec![PublicKeyAlgorithm::MlKem768X25519],
+    }
+    .test()
+}
+
+#[test]
+#[ignore]
+fn test_a_5_3_signed_encrypted() -> TestResult {
+    TestCase::SignedEncryptedMessage {
+        sec_key: "./tests/pqc/v6-slhdsa-128s-sample-sk.asc",
+        pub_key: "./tests/pqc/v6-slhdsa-128s-sample-pk.asc",
+        msg: "./tests/pqc/v6-slhdsa-128s-sample-message.asc",
+        hash: HashAlgorithm::Sha3_256,
+    }
+    .test()
+}
+
+#[test]
+fn test_a_5_4_detached_signature() -> TestResult {
+    let _ = pretty_env_logger::try_init();
+
+    let (pub_key, _) =
+        SignedPublicKey::from_armor_file("./tests/pqc/v6-slhdsa-128s-sample-pk.asc")?;
+    pub_key.verify()?;
+
+    {
+        let (sig, _) = StandaloneSignature::from_armor_file(
+            "./tests/pqc/v6-slhdsa-128s-sample-signature.asc",
+        )?;
+
+        dbg!(&sig);
+        sig.verify(&pub_key, &b"Testing\n"[..])?;
+
+        assert!(sig.verify(&pub_key, &b"XXX"[..]).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn test_a_6_1_transferable_secret_key() -> TestResult {
+    // Sample SLH-DSA-128f with ML-KEM-768+X25519 Data
+
+    TestCase::TransferableSecretKey {
+        source: "./tests/pqc/v6-slhdsa-128f-sample-sk.asc",
+        primary_key_alg: PublicKeyAlgorithm::SlhDsaShake128f,
+        primary_key_fp: "7625d0725493f2a0c38080e3a3928016d73ec056e4cf54b1f93a1da7794e67ad",
+        sub_keys: vec![(
+            "cea501a4831757a33b9fa03973b81656cf2ecac6f705daf1647e1f7190366ca6",
+            PublicKeyAlgorithm::MlKem768X25519,
+        )],
+    }
+    .test()
+}
+
+#[test]
+fn test_a_6_2_transferable_public_key() -> TestResult {
+    TestCase::TransferablePublicKey {
+        source: "./tests/pqc/v6-slhdsa-128f-sample-pk.asc",
+        primary_key_alg: PublicKeyAlgorithm::SlhDsaShake128f,
+        sub_keys: vec![PublicKeyAlgorithm::MlKem768X25519],
+    }
+    .test()
+}
+
+#[test]
+fn test_a_6_3_detached_signature() -> TestResult {
+    let _ = pretty_env_logger::try_init();
+
+    let (pub_key, _) =
+        SignedPublicKey::from_armor_file("./tests/pqc/v6-slhdsa-128f-sample-pk.asc")?;
+    pub_key.verify()?;
+
+    {
+        let (sig, _) = StandaloneSignature::from_armor_file(
+            "./tests/pqc/v6-slhdsa-128f-sample-signature.asc",
+        )?;
+
+        dbg!(&sig);
+        sig.verify(&pub_key, &b"Testing\n"[..])?;
+
+        assert!(sig.verify(&pub_key, &b"XXX"[..]).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn test_a_7_1_transferable_secret_key() -> TestResult {
+    // Sample SLH-DSA-256s with ML-KEM-1024+X448 Data
+
+    TestCase::TransferableSecretKey {
+        source: "./tests/pqc/v6-slhdsa-256s-sample-sk.asc",
+        primary_key_alg: PublicKeyAlgorithm::SlhDsaShake256s,
+        primary_key_fp: "eb55807530d02e475e5a6f403fec5ff9c60b078395fab4c9a862ec8c82a12a95",
+        sub_keys: vec![(
+            "6e8bbbed8d24472510941bf18639f7f799f86e8d8f3a8f49694e5687885388c1",
+            PublicKeyAlgorithm::MlKem1024X448,
+        )],
+    }
+    .test()
+}
+
+#[test]
+fn test_a_7_2_transferable_public_key() -> TestResult {
+    TestCase::TransferablePublicKey {
+        source: "./tests/pqc/v6-slhdsa-256s-sample-pk.asc",
+        primary_key_alg: PublicKeyAlgorithm::SlhDsaShake256s,
+        sub_keys: vec![PublicKeyAlgorithm::MlKem1024X448],
+    }
+    .test()
+}
+
+#[test]
+fn test_a_7_3_detached_signature() -> TestResult {
+    let _ = pretty_env_logger::try_init();
+
+    let (pub_key, _) =
+        SignedPublicKey::from_armor_file("./tests/pqc/v6-slhdsa-256s-sample-pk.asc")?;
+    pub_key.verify()?;
+
+    {
+        let (sig, _) = StandaloneSignature::from_armor_file(
+            "./tests/pqc/v6-slhdsa-256s-sample-signature.asc",
+        )?;
+
+        dbg!(&sig);
+        sig.verify(&pub_key, &b"Testing\n"[..])?;
+
+        assert!(sig.verify(&pub_key, &b"XXX"[..]).is_err());
+    }
+    Ok(())
+}

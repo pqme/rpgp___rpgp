@@ -28,6 +28,12 @@ pub mod ml_dsa87_ed448;
 pub mod ml_kem1024_x448;
 #[cfg(feature = "draft-pqc")]
 pub mod ml_kem768_x25519;
+#[cfg(feature = "draft-pqc")]
+pub mod slh_dsa_shake128f;
+#[cfg(feature = "draft-pqc")]
+pub mod slh_dsa_shake128s;
+#[cfg(feature = "draft-pqc")]
+pub mod slh_dsa_shake256s;
 
 pub trait Decryptor {
     type EncryptionFields<'a>;

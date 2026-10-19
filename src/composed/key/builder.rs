@@ -6,7 +6,10 @@ use rand::{CryptoRng, Rng};
 use smallvec::SmallVec;
 
 #[cfg(feature = "draft-pqc")]
-use crate::crypto::{ml_dsa65_ed25519, ml_dsa87_ed448, ml_kem1024_x448, ml_kem768_x25519};
+use crate::crypto::{
+    ml_dsa65_ed25519, ml_dsa87_ed448, ml_kem1024_x448, ml_kem768_x25519, slh_dsa_shake128f,
+    slh_dsa_shake128s, slh_dsa_shake256s,
+};
 use crate::{
     composed::{KeyDetails, SecretKey, SecretSubkey},
     crypto::{
@@ -280,6 +283,15 @@ pub enum KeyType {
     /// Signing using ML DSA 87 ED448
     #[cfg(feature = "draft-pqc")]
     MlDsa87EdEd448,
+    /// Signing with SLH DSA Shake 128s
+    #[cfg(feature = "draft-pqc")]
+    SlhDsaShake128s,
+    /// Signing with SLH DSA Shake 128f
+    #[cfg(feature = "draft-pqc")]
+    SlhDsaShake128f,
+    /// Signing with SLH DSA Shake 256s
+    #[cfg(feature = "draft-pqc")]
+    SlhDsaShake256s,
 }
 
 #[derive(Clone, Debug, Copy, PartialEq, Eq)]
@@ -324,6 +336,12 @@ impl KeyType {
             KeyType::MlDsa65Ed25519 => PublicKeyAlgorithm::MlDsa65Ed25519,
             #[cfg(feature = "draft-pqc")]
             KeyType::MlDsa87EdEd448 => PublicKeyAlgorithm::MlDsa87Ed448,
+            #[cfg(feature = "draft-pqc")]
+            KeyType::SlhDsaShake128s => PublicKeyAlgorithm::SlhDsaShake128s,
+            #[cfg(feature = "draft-pqc")]
+            KeyType::SlhDsaShake128f => PublicKeyAlgorithm::SlhDsaShake128f,
+            #[cfg(feature = "draft-pqc")]
+            KeyType::SlhDsaShake256s => PublicKeyAlgorithm::SlhDsaShake256s,
         }
     }
 
@@ -414,6 +432,27 @@ impl KeyType {
                 let secret = ml_dsa87_ed448::SecretKey::generate(rng);
                 let public_params = PublicParams::MlDsa87Ed448((&secret).into());
                 let secret_params = PlainSecretParams::MlDsa87Ed448(secret);
+                (public_params, secret_params)
+            }
+            #[cfg(feature = "draft-pqc")]
+            KeyType::SlhDsaShake128s => {
+                let secret = slh_dsa_shake128s::SecretKey::generate(rng);
+                let public_params = PublicParams::SlhDsaShake128s((&secret).into());
+                let secret_params = PlainSecretParams::SlhDsaShake128s(secret);
+                (public_params, secret_params)
+            }
+            #[cfg(feature = "draft-pqc")]
+            KeyType::SlhDsaShake128f => {
+                let secret = slh_dsa_shake128f::SecretKey::generate(rng);
+                let public_params = PublicParams::SlhDsaShake128f((&secret).into());
+                let secret_params = PlainSecretParams::SlhDsaShake128f(secret);
+                (public_params, secret_params)
+            }
+            #[cfg(feature = "draft-pqc")]
+            KeyType::SlhDsaShake256s => {
+                let secret = slh_dsa_shake256s::SecretKey::generate(rng);
+                let public_params = PublicParams::SlhDsaShake256s((&secret).into());
+                let secret_params = PlainSecretParams::SlhDsaShake256s(secret);
                 (public_params, secret_params)
             }
         };
@@ -1362,6 +1401,49 @@ mod tests {
                 KeyType::MlKem1024X448,
             );
         }
+    }
+
+    #[test]
+    #[ignore]
+    #[cfg(feature = "draft-pqc")]
+    fn key_slh_dsa_128s_ml_kem_x25519() {
+        let mut rng = ChaCha8Rng::seed_from_u64(0);
+
+        gen_key(
+            &mut rng,
+            KeyVersion::V6,
+            KeyType::SlhDsaShake128s,
+            HashAlgorithm::Sha3_256,
+            KeyType::MlKem768X25519,
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "draft-pqc")]
+    fn key_slh_dsa_128f_ml_kem_x25519() {
+        let mut rng = ChaCha8Rng::seed_from_u64(0);
+
+        gen_key(
+            &mut rng,
+            KeyVersion::V6,
+            KeyType::SlhDsaShake128f,
+            HashAlgorithm::Sha3_256,
+            KeyType::MlKem768X25519,
+        );
+    }
+    #[test]
+    #[ignore]
+    #[cfg(feature = "draft-pqc")]
+    fn key_slh_dsa_256s_ml_kem_x448() {
+        let mut rng = ChaCha8Rng::seed_from_u64(0);
+
+        gen_key(
+            &mut rng,
+            KeyVersion::V6,
+            KeyType::SlhDsaShake256s,
+            HashAlgorithm::Sha3_512,
+            KeyType::MlKem1024X448,
+        );
     }
 
     #[cfg(feature = "draft-pqc")]

@@ -13,7 +13,10 @@ use sha2::Sha256;
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 #[cfg(feature = "draft-pqc")]
-use crate::crypto::{ml_dsa65_ed25519, ml_dsa87_ed448, ml_kem1024_x448, ml_kem768_x25519};
+use crate::crypto::{
+    ml_dsa65_ed25519, ml_dsa87_ed448, ml_kem1024_x448, ml_kem768_x25519, slh_dsa_shake128f,
+    slh_dsa_shake128s, slh_dsa_shake256s,
+};
 use crate::{
     composed::PlainSessionKey,
     crypto::{
@@ -48,6 +51,12 @@ pub enum PlainSecretParams {
     Elgamal(elgamal::SecretKey),
     X448(x448::SecretKey),
     Ed448(ed448::SecretKey),
+    #[cfg(feature = "draft-pqc")]
+    SlhDsaShake128s(slh_dsa_shake128s::SecretKey),
+    #[cfg(feature = "draft-pqc")]
+    SlhDsaShake128f(slh_dsa_shake128f::SecretKey),
+    #[cfg(feature = "draft-pqc")]
+    SlhDsaShake256s(slh_dsa_shake256s::SecretKey),
     Unknown {
         #[zeroize(skip)]
         alg: PublicKeyAlgorithm,
@@ -222,6 +231,24 @@ impl PlainSecretParams {
                 let key =
                     crate::crypto::ml_dsa87_ed448::SecretKey::try_from_bytes(ed, ml_dsa_seed)?;
                 Self::MlDsa87Ed448(key)
+            }
+            #[cfg(feature = "draft-pqc")]
+            (PublicKeyAlgorithm::SlhDsaShake128s, PublicParams::SlhDsaShake128s(_)) => {
+                let secret = i.read_array::<64>()?;
+                let key = crate::crypto::slh_dsa_shake128s::SecretKey::try_from_bytes(secret)?;
+                Self::SlhDsaShake128s(key)
+            }
+            #[cfg(feature = "draft-pqc")]
+            (PublicKeyAlgorithm::SlhDsaShake128f, PublicParams::SlhDsaShake128f(_)) => {
+                let secret = i.read_array::<64>()?;
+                let key = crate::crypto::slh_dsa_shake128f::SecretKey::try_from_bytes(secret)?;
+                Self::SlhDsaShake128f(key)
+            }
+            #[cfg(feature = "draft-pqc")]
+            (PublicKeyAlgorithm::SlhDsaShake256s, PublicParams::SlhDsaShake256s(_)) => {
+                let secret = i.read_array::<128>()?;
+                let key = crate::crypto::slh_dsa_shake256s::SecretKey::try_from_bytes(secret)?;
+                Self::SlhDsaShake256s(key)
             }
 
             (_, _) => {
@@ -717,6 +744,18 @@ impl PlainSecretParams {
                 writer.write_all(q)?;
                 writer.write_all(&key.ml_dsa_seed)?;
             }
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::SlhDsaShake128s(key) => {
+                writer.write_all(&key.key.to_bytes()[..])?;
+            }
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::SlhDsaShake128f(key) => {
+                writer.write_all(&key.key.to_bytes()[..])?;
+            }
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::SlhDsaShake256s(key) => {
+                writer.write_all(&key.key.to_bytes()[..])?;
+            }
             PlainSecretParams::Unknown { data, .. } => {
                 writer.write_all(data)?;
             }
@@ -776,6 +815,12 @@ impl PlainSecretParams {
             PlainSecretParams::MlDsa65Ed25519(_) => 32 + 32,
             #[cfg(feature = "draft-pqc")]
             PlainSecretParams::MlDsa87Ed448(_) => 57 + 32,
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::SlhDsaShake128s(_) => 64,
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::SlhDsaShake128f(_) => 64,
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::SlhDsaShake256s(_) => 128,
             PlainSecretParams::X448(_key) => 56,
             PlainSecretParams::Unknown { data, .. } => data.len(),
         }
@@ -894,6 +939,24 @@ mod tests {
                 PublicKeyAlgorithm::MlDsa87Ed448 => {
                     any::<crate::crypto::ml_dsa87_ed448::SecretKey>()
                         .prop_map(PlainSecretParams::MlDsa87Ed448)
+                        .boxed()
+                }
+                #[cfg(feature = "draft-pqc")]
+                PublicKeyAlgorithm::SlhDsaShake128s => {
+                    any::<crate::crypto::slh_dsa_shake128s::SecretKey>()
+                        .prop_map(PlainSecretParams::SlhDsaShake128s)
+                        .boxed()
+                }
+                #[cfg(feature = "draft-pqc")]
+                PublicKeyAlgorithm::SlhDsaShake128f => {
+                    any::<crate::crypto::slh_dsa_shake128f::SecretKey>()
+                        .prop_map(PlainSecretParams::SlhDsaShake128f)
+                        .boxed()
+                }
+                #[cfg(feature = "draft-pqc")]
+                PublicKeyAlgorithm::SlhDsaShake256s => {
+                    any::<crate::crypto::slh_dsa_shake256s::SecretKey>()
+                        .prop_map(PlainSecretParams::SlhDsaShake256s)
                         .boxed()
                 }
                 _ => {
