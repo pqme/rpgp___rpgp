@@ -6,7 +6,7 @@ use rand::{CryptoRng, Rng};
 use smallvec::SmallVec;
 
 #[cfg(feature = "draft-pqc")]
-use crate::crypto::{ml_kem1024_x448, ml_kem768_x25519};
+use crate::crypto::{ml_dsa65_ed25519, ml_dsa87_ed448, ml_kem1024_x448, ml_kem768_x25519};
 use crate::{
     composed::{KeyDetails, SecretKey, SecretSubkey},
     crypto::{
@@ -274,6 +274,12 @@ pub enum KeyType {
     /// Encrypting using MlKem1024-X25519
     #[cfg(feature = "draft-pqc")]
     MlKem1024X448,
+    /// Signing using ML DSA 65 ED25519
+    #[cfg(feature = "draft-pqc")]
+    MlDsa65Ed25519,
+    /// Signing using ML DSA 87 ED448
+    #[cfg(feature = "draft-pqc")]
+    MlDsa87EdEd448,
 }
 
 #[derive(Clone, Debug, Copy, PartialEq, Eq)]
@@ -314,6 +320,10 @@ impl KeyType {
             KeyType::MlKem768X25519 => PublicKeyAlgorithm::MlKem768X25519,
             #[cfg(feature = "draft-pqc")]
             KeyType::MlKem1024X448 => PublicKeyAlgorithm::MlKem1024X448,
+            #[cfg(feature = "draft-pqc")]
+            KeyType::MlDsa65Ed25519 => PublicKeyAlgorithm::MlDsa65Ed25519,
+            #[cfg(feature = "draft-pqc")]
+            KeyType::MlDsa87EdEd448 => PublicKeyAlgorithm::MlDsa87Ed448,
         }
     }
 
@@ -335,7 +345,7 @@ impl KeyType {
                 (public_params, secret_params)
             }
             KeyType::Ed25519Legacy => {
-                let secret = ed25519::SecretKey::generate(rng);
+                let secret = ed25519::SecretKey::generate(rng, ed25519::Mode::EdDSALegacy);
                 let public_params = PublicParams::EdDSALegacy((&secret).into());
                 let secret_params = PlainSecretParams::Ed25519Legacy(secret);
                 (public_params, secret_params)
@@ -355,7 +365,7 @@ impl KeyType {
                 (public_params, secret_params)
             }
             KeyType::Ed25519 => {
-                let secret = ed25519::SecretKey::generate(rng);
+                let secret = ed25519::SecretKey::generate(rng, ed25519::Mode::Ed25519);
                 let public_params = PublicParams::Ed25519((&secret).into());
                 let secret_params = PlainSecretParams::Ed25519(secret);
                 (public_params, secret_params)
@@ -390,6 +400,20 @@ impl KeyType {
                 let secret = ml_kem1024_x448::SecretKey::generate(rng);
                 let public_params = PublicParams::MlKem1024X448((&secret).into());
                 let secret_params = PlainSecretParams::MlKem1024X448(secret);
+                (public_params, secret_params)
+            }
+            #[cfg(feature = "draft-pqc")]
+            KeyType::MlDsa65Ed25519 => {
+                let secret = ml_dsa65_ed25519::SecretKey::generate(rng);
+                let public_params = PublicParams::MlDsa65Ed25519((&secret).into());
+                let secret_params = PlainSecretParams::MlDsa65Ed25519(secret);
+                (public_params, secret_params)
+            }
+            #[cfg(feature = "draft-pqc")]
+            KeyType::MlDsa87EdEd448 => {
+                let secret = ml_dsa87_ed448::SecretKey::generate(rng);
+                let public_params = PublicParams::MlDsa87Ed448((&secret).into());
+                let secret_params = PlainSecretParams::MlDsa87Ed448(secret);
                 (public_params, secret_params)
             }
         };
@@ -1302,6 +1326,111 @@ mod tests {
             .expect("failed to serialize public key");
 
         // std::fs::write("sample-448-rfc9580.pub.asc", &armor).unwrap();
+
+        let (signed_key2, _headers) =
+            SignedPublicKey::from_string(&armor).expect("failed to parse public key");
+        signed_key2.verify().expect("invalid public key");
+    }
+
+    #[test]
+    #[cfg(feature = "draft-pqc")]
+    fn key_gen_ml_dsa_65_ed25519_ml_kem_x25519() {
+        let mut rng = ChaCha8Rng::seed_from_u64(0);
+
+        for _ in 0..10 {
+            gen_key(
+                &mut rng,
+                KeyVersion::V6,
+                KeyType::MlDsa65Ed25519,
+                HashAlgorithm::Sha3_256,
+                KeyType::MlKem768X25519,
+            );
+        }
+    }
+
+    #[test]
+    #[cfg(feature = "draft-pqc")]
+    fn key_ml_dsa_87_ed448_gen_ed448_ml_kem_x448() {
+        let mut rng = ChaCha8Rng::seed_from_u64(0);
+
+        for _ in 0..10 {
+            gen_key(
+                &mut rng,
+                KeyVersion::V6,
+                KeyType::MlDsa87EdEd448,
+                HashAlgorithm::Sha3_512,
+                KeyType::MlKem1024X448,
+            );
+        }
+    }
+
+    #[cfg(feature = "draft-pqc")]
+    fn gen_key<R: Rng + CryptoRng>(
+        mut rng: R,
+        version: KeyVersion,
+        sign: KeyType,
+        sign_hash: HashAlgorithm,
+        encrypt: KeyType,
+    ) {
+        let _ = pretty_env_logger::try_init();
+
+        let key_params = SecretKeyParamsBuilder::default()
+            .version(version)
+            .key_type(sign)
+            .can_certify(true)
+            .can_sign(true)
+            .primary_user_id("Me-X me@mail.com>".into())
+            .passphrase(None)
+            .preferred_symmetric_algorithms(smallvec![SymmetricKeyAlgorithm::AES256])
+            .preferred_hash_algorithms(smallvec![sign_hash])
+            .preferred_compression_algorithms(smallvec![
+                CompressionAlgorithm::ZLIB,
+                CompressionAlgorithm::ZIP,
+            ])
+            .subkey(
+                SubkeyParamsBuilder::default()
+                    .version(version)
+                    .key_type(encrypt)
+                    .can_encrypt(true)
+                    .passphrase(None)
+                    .build()
+                    .unwrap(),
+            )
+            .build()
+            .unwrap();
+
+        let key = key_params
+            .generate(&mut rng)
+            .expect("failed to generate secret key");
+
+        let signed_key = key.sign(&mut rng, &"".into()).expect("failed to sign key");
+
+        let armor = signed_key
+            .to_armored_string(None.into())
+            .expect("failed to serialize key");
+
+        let (signed_key2, _headers) =
+            SignedSecretKey::from_string(&armor).expect("failed to parse key");
+        signed_key2.verify().expect("invalid key");
+
+        assert_eq!(signed_key, signed_key2);
+
+        let public_key = signed_key.public_key();
+
+        let public_signed_key = public_key
+            .sign(
+                &mut rng,
+                &*signed_key,
+                &*signed_key.public_key(),
+                &"".into(),
+            )
+            .expect("failed to sign public key");
+
+        public_signed_key.verify().expect("invalid public key");
+
+        let armor = public_signed_key
+            .to_armored_string(None.into())
+            .expect("failed to serialize public key");
 
         let (signed_key2, _headers) =
             SignedPublicKey::from_string(&armor).expect("failed to parse public key");

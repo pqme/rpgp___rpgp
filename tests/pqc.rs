@@ -2,7 +2,7 @@
 use pgp::{
     composed::{
         Deserializable, KeyType, Message, MessageBuilder, SecretKeyParamsBuilder, SignedPublicKey,
-        SignedSecretKey, SubkeyParamsBuilder,
+        SignedSecretKey, StandaloneSignature, SubkeyParamsBuilder,
     },
     crypto::{hash::HashAlgorithm, public_key::PublicKeyAlgorithm, sym::SymmetricKeyAlgorithm},
     types::{KeyDetails, KeyVersion, Password},
@@ -285,5 +285,117 @@ fn test_ml_kem_1024_x448() -> TestResult {
         dbg!(&msg);
     }
 
+    Ok(())
+}
+
+#[test]
+fn test_a_3_1_transferable_secret_key() -> TestResult {
+    // Sample ML-DSA-65+Ed25519 with ML-KEM-768+X25519 Data
+
+    TestCase::TransferableSecretKey {
+        source: "./tests/pqc/v6-mldsa-65-sample-sk.asc",
+        primary_key_alg: PublicKeyAlgorithm::MlDsa65Ed25519,
+        primary_key_fp: "42120bfb467bf42c8a3eecb7fd38a8ba426ae95d916f9e77c3fd3f3955e1627d",
+        sub_keys: vec![(
+            "8333c14b27fd556d29b18141811531452dd88c23a1c09e92561521014c1cc460",
+            PublicKeyAlgorithm::MlKem768X25519,
+        )],
+    }
+    .test()
+}
+
+#[test]
+fn test_a_3_2_transferable_public_key() -> TestResult {
+    TestCase::TransferablePublicKey {
+        source: "./tests/pqc/v6-mldsa-65-sample-pk.asc",
+        primary_key_alg: PublicKeyAlgorithm::MlDsa65Ed25519,
+        sub_keys: vec![PublicKeyAlgorithm::MlKem768X25519],
+    }
+    .test()
+}
+
+#[test]
+fn test_a_3_3_signed_encrypted() -> TestResult {
+    TestCase::SignedEncryptedMessage {
+        sec_key: "./tests/pqc/v6-mldsa-65-sample-sk.asc",
+        pub_key: "./tests/pqc/v6-mldsa-65-sample-pk.asc",
+        msg: "./tests/pqc/v6-mldsa-65-sample-message.asc",
+        hash: HashAlgorithm::Sha3_256,
+    }
+    .test()
+}
+
+#[test]
+fn test_a_3_4_detached_signature() -> TestResult {
+    let _ = pretty_env_logger::try_init();
+
+    let (pub_key, _) = SignedPublicKey::from_armor_file("./tests/pqc/v6-mldsa-65-sample-pk.asc")?;
+    pub_key.verify()?;
+
+    {
+        let (sig, _) =
+            StandaloneSignature::from_armor_file("./tests/pqc/v6-mldsa-65-sample-signature.asc")?;
+
+        dbg!(&sig);
+        sig.verify(&pub_key, &b"Testing\n"[..])?;
+
+        assert!(sig.verify(&pub_key, &b"XXX"[..]).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn test_a_4_1_transferable_secret_key() -> TestResult {
+    // Sample ML-DSA-87+Ed448 with ML-KEM-1024+X448 Data
+
+    TestCase::TransferableSecretKey {
+        source: "./tests/pqc/v6-mldsa-87-sample-sk.asc",
+        primary_key_alg: PublicKeyAlgorithm::MlDsa87Ed448,
+        primary_key_fp: "4141f9deb6ee8c3f8484c3e0d0f41796da5c6b8e6994145e3a335f557cf544c3",
+        sub_keys: vec![(
+            "8cc1fdaed98c2f3b0601eab83fe96e06a44d234bbe61d9b04c1e81c4f66d2080",
+            PublicKeyAlgorithm::MlKem1024X448,
+        )],
+    }
+    .test()
+}
+
+#[test]
+fn test_a_4_2_transferable_public_key() -> TestResult {
+    TestCase::TransferablePublicKey {
+        source: "./tests/pqc/v6-mldsa-87-sample-pk.asc",
+        primary_key_alg: PublicKeyAlgorithm::MlDsa87Ed448,
+        sub_keys: vec![PublicKeyAlgorithm::MlKem1024X448],
+    }
+    .test()
+}
+
+#[test]
+fn test_a_4_3_signed_encrypted() -> TestResult {
+    TestCase::SignedEncryptedMessage {
+        sec_key: "./tests/pqc/v6-mldsa-87-sample-sk.asc",
+        pub_key: "./tests/pqc/v6-mldsa-87-sample-pk.asc",
+        msg: "./tests/pqc/v6-mldsa-87-sample-message.asc",
+        hash: HashAlgorithm::Sha3_512,
+    }
+    .test()
+}
+
+#[test]
+fn test_a_4_4_detached_signature() -> TestResult {
+    let _ = pretty_env_logger::try_init();
+
+    let (pub_key, _) = SignedPublicKey::from_armor_file("./tests/pqc/v6-mldsa-87-sample-pk.asc")?;
+    pub_key.verify()?;
+
+    {
+        let (sig, _) =
+            StandaloneSignature::from_armor_file("./tests/pqc/v6-mldsa-87-sample-signature.asc")?;
+
+        dbg!(&sig);
+        sig.verify(&pub_key, &b"Testing\n"[..])?;
+
+        assert!(sig.verify(&pub_key, &b"XXX"[..]).is_err());
+    }
     Ok(())
 }

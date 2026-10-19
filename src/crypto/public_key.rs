@@ -37,6 +37,13 @@ pub enum PublicKeyAlgorithm {
     /// Ed448 [RFC 9580]
     Ed448 = 28,
 
+    /// ML-DSA-65+Ed25519
+    #[cfg(feature = "draft-pqc")]
+    MlDsa65Ed25519 = 30,
+    /// ML-DSA-87+Ed448
+    #[cfg(feature = "draft-pqc")]
+    MlDsa87Ed448 = 31,
+
     /// ML-KEM-768+X25519
     #[cfg(feature = "draft-pqc")]
     MlKem768X25519 = 35,

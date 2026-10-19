@@ -21,6 +21,10 @@ mod x25519;
 mod x448;
 
 #[cfg(feature = "draft-pqc")]
+mod ml_dsa65_ed25519;
+#[cfg(feature = "draft-pqc")]
+mod ml_dsa87_ed448;
+#[cfg(feature = "draft-pqc")]
 mod ml_kem1024_x448;
 #[cfg(feature = "draft-pqc")]
 mod ml_kem768_x25519;
@@ -33,6 +37,7 @@ pub use self::{
 };
 #[cfg(feature = "draft-pqc")]
 pub use self::{
+    ml_dsa65_ed25519::MlDsa65Ed25519PublicParams, ml_dsa87_ed448::MlDsa87Ed448PublicParams,
     ml_kem1024_x448::MlKem1024X448PublicParams, ml_kem768_x25519::MlKem768X25519PublicParams,
 };
 use super::PlainSecretParams;
@@ -54,6 +59,10 @@ pub enum PublicParams {
     MlKem768X25519(MlKem768X25519PublicParams),
     #[cfg(feature = "draft-pqc")]
     MlKem1024X448(MlKem1024X448PublicParams),
+    #[cfg(feature = "draft-pqc")]
+    MlDsa65Ed25519(MlDsa65Ed25519PublicParams),
+    #[cfg(feature = "draft-pqc")]
+    MlDsa87Ed448(MlDsa87Ed448PublicParams),
     Unknown {
         #[debug("{}", hex::encode(data))]
         data: Bytes,
@@ -77,6 +86,10 @@ impl TryFrom<&PlainSecretParams> for PublicParams {
             PlainSecretParams::MlKem768X25519(ref p) => Ok(Self::MlKem768X25519(p.into())),
             #[cfg(feature = "draft-pqc")]
             PlainSecretParams::MlKem1024X448(ref p) => Ok(Self::MlKem1024X448(p.into())),
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::MlDsa65Ed25519(ref p) => Ok(Self::MlDsa65Ed25519(p.into())),
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::MlDsa87Ed448(ref p) => Ok(Self::MlDsa87Ed448(p.into())),
             PlainSecretParams::X448(ref p) => Ok(Self::X448(p.into())),
             PlainSecretParams::Ed448(ref p) => Ok(Self::Ed448(p.into())),
             PlainSecretParams::Unknown { pub_params, .. } => Ok(Self::Unknown {
@@ -150,6 +163,16 @@ impl PublicParams {
                 let params = MlKem1024X448PublicParams::try_from_reader(i)?;
                 Ok(PublicParams::MlKem1024X448(params))
             }
+            #[cfg(feature = "draft-pqc")]
+            PublicKeyAlgorithm::MlDsa65Ed25519 => {
+                let params = MlDsa65Ed25519PublicParams::try_from_reader(i)?;
+                Ok(PublicParams::MlDsa65Ed25519(params))
+            }
+            #[cfg(feature = "draft-pqc")]
+            PublicKeyAlgorithm::MlDsa87Ed448 => {
+                let params = MlDsa87Ed448PublicParams::try_from_reader(i)?;
+                Ok(PublicParams::MlDsa87Ed448(params))
+            }
             PublicKeyAlgorithm::DiffieHellman
             | PublicKeyAlgorithm::Private100
             | PublicKeyAlgorithm::Private101
@@ -184,6 +207,11 @@ impl PublicParams {
             PublicParams::ECDSA(EcdsaPublicParams::P521 { .. }) => HashAlgorithm::Sha512,
 
             PublicParams::Ed448(_) => HashAlgorithm::Sha3_512,
+
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::MlDsa65Ed25519(_) => HashAlgorithm::Sha3_256,
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::MlDsa87Ed448(_) => HashAlgorithm::Sha3_512,
 
             // Not actually signing capable
             PublicParams::Elgamal(_)
@@ -252,6 +280,14 @@ impl Serialize for PublicParams {
             PublicParams::X448(params) => {
                 params.to_writer(writer)?;
             }
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::MlDsa65Ed25519(params) => {
+                params.to_writer(writer)?;
+            }
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::MlDsa87Ed448(params) => {
+                params.to_writer(writer)?;
+            }
             PublicParams::Unknown { ref data } => {
                 writer.write_all(data)?;
             }
@@ -299,6 +335,14 @@ impl Serialize for PublicParams {
                 sum += params.write_len();
             }
             PublicParams::X448(params) => {
+                sum += params.write_len();
+            }
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::MlDsa65Ed25519(params) => {
+                sum += params.write_len();
+            }
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::MlDsa87Ed448(params) => {
                 sum += params.write_len();
             }
             PublicParams::Unknown { ref data } => {
@@ -397,6 +441,14 @@ mod tests {
                 #[cfg(feature = "draft-pqc")]
                 PublicKeyAlgorithm::MlKem1024X448 => any::<MlKem1024X448PublicParams>()
                     .prop_map(PublicParams::MlKem1024X448)
+                    .boxed(),
+                #[cfg(feature = "draft-pqc")]
+                PublicKeyAlgorithm::MlDsa65Ed25519 => any::<MlDsa65Ed25519PublicParams>()
+                    .prop_map(PublicParams::MlDsa65Ed25519)
+                    .boxed(),
+                #[cfg(feature = "draft-pqc")]
+                PublicKeyAlgorithm::MlDsa87Ed448 => any::<MlDsa87Ed448PublicParams>()
+                    .prop_map(PublicParams::MlDsa87Ed448)
                     .boxed(),
                 _ => {
                     unimplemented!("{:?}", args)

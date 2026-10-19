@@ -13,7 +13,7 @@ use sha2::Sha256;
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 #[cfg(feature = "draft-pqc")]
-use crate::crypto::{ml_kem1024_x448, ml_kem768_x25519};
+use crate::crypto::{ml_dsa65_ed25519, ml_dsa87_ed448, ml_kem1024_x448, ml_kem768_x25519};
 use crate::{
     composed::PlainSessionKey,
     crypto::{
@@ -41,6 +41,10 @@ pub enum PlainSecretParams {
     MlKem768X25519(ml_kem768_x25519::SecretKey),
     #[cfg(feature = "draft-pqc")]
     MlKem1024X448(ml_kem1024_x448::SecretKey),
+    #[cfg(feature = "draft-pqc")]
+    MlDsa65Ed25519(ml_dsa65_ed25519::SecretKey),
+    #[cfg(feature = "draft-pqc")]
+    MlDsa87Ed448(ml_dsa87_ed448::SecretKey),
     Elgamal(elgamal::SecretKey),
     X448(x448::SecretKey),
     Ed448(ed448::SecretKey),
@@ -134,12 +138,18 @@ impl PlainSecretParams {
 
                 const SIZE: usize = ECCCurve::Ed25519.secret_key_length();
                 let secret = pad_key::<SIZE>(secret.as_ref())?;
-                let key = crate::crypto::ed25519::SecretKey::try_from_bytes(secret)?;
+                let key = crate::crypto::ed25519::SecretKey::try_from_bytes(
+                    secret,
+                    crate::crypto::ed25519::Mode::EdDSALegacy,
+                )?;
                 Self::Ed25519Legacy(key)
             }
             (PublicKeyAlgorithm::Ed25519, PublicParams::Ed25519(_pub_params)) => {
                 let secret = i.read_array::<32>()?;
-                let key = crate::crypto::ed25519::SecretKey::try_from_bytes(secret)?;
+                let key = crate::crypto::ed25519::SecretKey::try_from_bytes(
+                    secret,
+                    crate::crypto::ed25519::Mode::Ed25519,
+                )?;
                 Self::Ed25519(key)
             }
             (PublicKeyAlgorithm::Ed448, PublicParams::Ed448(_pub_params)) => {
@@ -191,6 +201,27 @@ impl PlainSecretParams {
                     data,
                     pub_params: pub_params.clone(),
                 }
+            }
+            #[cfg(feature = "draft-pqc")]
+            (PublicKeyAlgorithm::MlDsa65Ed25519, PublicParams::MlDsa65Ed25519(_)) => {
+                // ed25519
+                let ed = i.read_array::<32>()?;
+
+                // ML DSA
+                let ml_dsa = i.read_array::<32>()?;
+                let key = crate::crypto::ml_dsa65_ed25519::SecretKey::try_from_bytes(ed, ml_dsa)?;
+                Self::MlDsa65Ed25519(key)
+            }
+            #[cfg(feature = "draft-pqc")]
+            (PublicKeyAlgorithm::MlDsa87Ed448, PublicParams::MlDsa87Ed448(_)) => {
+                // ed448
+                let ed = i.read_array::<57>()?;
+
+                // ML DSA
+                let ml_dsa_seed = i.read_array::<32>()?;
+                let key =
+                    crate::crypto::ml_dsa87_ed448::SecretKey::try_from_bytes(ed, ml_dsa_seed)?;
+                Self::MlDsa87Ed448(key)
             }
 
             (_, _) => {
@@ -674,6 +705,18 @@ impl PlainSecretParams {
             PlainSecretParams::X448(key) => {
                 writer.write_all(&key.secret)?;
             }
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::MlDsa65Ed25519(key) => {
+                let q = key.ed25519.as_bytes();
+                writer.write_all(q)?;
+                writer.write_all(&key.ml_dsa_seed)?;
+            }
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::MlDsa87Ed448(key) => {
+                let q = key.ed448.as_bytes();
+                writer.write_all(q)?;
+                writer.write_all(&key.ml_dsa_seed)?;
+            }
             PlainSecretParams::Unknown { data, .. } => {
                 writer.write_all(data)?;
             }
@@ -729,6 +772,10 @@ impl PlainSecretParams {
             PlainSecretParams::MlKem768X25519(key) => key.write_len(),
             #[cfg(feature = "draft-pqc")]
             PlainSecretParams::MlKem1024X448(key) => key.write_len(),
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::MlDsa65Ed25519(_) => 32 + 32,
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::MlDsa87Ed448(_) => 57 + 32,
             PlainSecretParams::X448(_key) => 56,
             PlainSecretParams::Unknown { data, .. } => data.len(),
         }
@@ -805,10 +852,16 @@ mod tests {
                     .prop_map(PlainSecretParams::ECDH)
                     .boxed(),
                 PublicKeyAlgorithm::EdDSALegacy => any::<ed25519::SecretKey>()
-                    .prop_map(PlainSecretParams::Ed25519Legacy)
+                    .prop_map(|mut key| {
+                        key.mode = ed25519::Mode::EdDSALegacy;
+                        PlainSecretParams::Ed25519Legacy(key)
+                    })
                     .boxed(),
                 PublicKeyAlgorithm::Ed25519 => any::<ed25519::SecretKey>()
-                    .prop_map(PlainSecretParams::Ed25519)
+                    .prop_map(|mut key| {
+                        key.mode = ed25519::Mode::Ed25519;
+                        PlainSecretParams::Ed25519(key)
+                    })
                     .boxed(),
                 PublicKeyAlgorithm::X25519 => any::<x25519::SecretKey>()
                     .prop_map(PlainSecretParams::X25519)
@@ -829,6 +882,18 @@ mod tests {
                 PublicKeyAlgorithm::MlKem1024X448 => {
                     any::<crate::crypto::ml_kem1024_x448::SecretKey>()
                         .prop_map(PlainSecretParams::MlKem1024X448)
+                        .boxed()
+                }
+                #[cfg(feature = "draft-pqc")]
+                PublicKeyAlgorithm::MlDsa65Ed25519 => {
+                    any::<crate::crypto::ml_dsa65_ed25519::SecretKey>()
+                        .prop_map(PlainSecretParams::MlDsa65Ed25519)
+                        .boxed()
+                }
+                #[cfg(feature = "draft-pqc")]
+                PublicKeyAlgorithm::MlDsa87Ed448 => {
+                    any::<crate::crypto::ml_dsa87_ed448::SecretKey>()
+                        .prop_map(PlainSecretParams::MlDsa87Ed448)
                         .boxed()
                 }
                 _ => {
