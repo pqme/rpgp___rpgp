@@ -31,12 +31,18 @@ pub enum PublicKeyAlgorithm {
     /// X25519 [RFC 9580]
     X25519 = 25,
     /// X448 [RFC 9580]
-    #[cfg_attr(test, proptest(skip))]
     X448 = 26,
     /// Ed25519 [RFC 9580]
     Ed25519 = 27,
     /// Ed448 [RFC 9580]
     Ed448 = 28,
+
+    /// ML-KEM-768+X25519
+    #[cfg(feature = "draft-pqc")]
+    MlKem768X25519 = 35,
+    /// ML-KEM-1024+X448
+    #[cfg(feature = "draft-pqc")]
+    MlKem1024X448 = 36,
 
     /// Private experimental range (from OpenPGP)
     #[cfg_attr(test, proptest(skip))]

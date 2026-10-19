@@ -247,6 +247,19 @@ impl PubKeyInner {
             }
         }
 
+        // Algorithms from draft-ietf-openpgp-pqc are only legal in v6 keys.
+        // Only "ML-KEM-768 + X25519" is also allowed in v4 keys, starting in draft version -08.
+        #[cfg(feature = "draft-pqc")]
+        if version != KeyVersion::V4
+            && version != KeyVersion::V6
+            && matches!(public_params, PublicParams::MlKem768X25519(_))
+        {
+            bail!(
+                "ML-KEM-768+X25519 is illegal for key version {}",
+                u8::from(version)
+            );
+        }
+
         Ok(Self {
             version,
             algorithm,
@@ -414,6 +427,64 @@ pub(crate) fn encrypt<R: rand::CryptoRng + rand::Rng, K: PublicKeyTrait>(
         }
         PublicParams::Elgamal { .. } => unimplemented_err!("encryption with Elgamal"),
         PublicParams::DSA { .. } => bail!("DSA is only used for signing"),
+        #[cfg(feature = "draft-pqc")]
+        PublicParams::MlKem768X25519(ref params) => {
+            let (sym_alg, plain) = match typ {
+                EskType::V6 => (None, plain),
+                EskType::V3_4 => {
+                    ensure!(!plain.is_empty(), "plain may not be empty");
+
+                    (
+                        Some(plain[0].into()), // byte 0 is the symmetric algorithm
+                        &plain[1..],           // strip symmetric algorithm
+                    )
+                }
+            };
+
+            let (ecdh_ciphertext, ml_kem_ciphertext, session_key) =
+                crypto::ml_kem768_x25519::encrypt(
+                    &mut rng,
+                    &params.x25519_key,
+                    &params.ml_kem_key,
+                    plain,
+                )?;
+
+            Ok(PkeskBytes::MlKem768X25519 {
+                ecdh_ciphertext,
+                ml_kem_ciphertext,
+                session_key: session_key.into(),
+                sym_alg,
+            })
+        }
+        #[cfg(feature = "draft-pqc")]
+        PublicParams::MlKem1024X448(ref params) => {
+            let (sym_alg, plain) = match typ {
+                EskType::V6 => (None, plain),
+                EskType::V3_4 => {
+                    ensure!(!plain.is_empty(), "plain may not be empty");
+
+                    (
+                        Some(plain[0].into()), // byte 0 is the symmetric algorithm
+                        &plain[1..],           // strip symmetric algorithm
+                    )
+                }
+            };
+
+            let (ecdh_ciphertext, ml_kem_ciphertext, session_key) =
+                crypto::ml_kem1024_x448::encrypt(
+                    &mut rng,
+                    &params.x448_key,
+                    &params.ml_kem_key,
+                    plain,
+                )?;
+
+            Ok(PkeskBytes::MlKem1024X448 {
+                ecdh_ciphertext,
+                ml_kem_ciphertext,
+                session_key: session_key.into(),
+                sym_alg,
+            })
+        }
         PublicParams::Unknown { .. } => bail!("Unknown algorithm"),
     }
 }
@@ -656,6 +727,14 @@ impl PublicKeyTrait for PubKeyInner {
                 let sig: &[Mpi] = sig.try_into()?;
 
                 crypto::ecdsa::verify(params, hash, hashed, sig)
+            }
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::MlKem768X25519(_) => {
+                bail!("ML KEM 768 X25519 can not be used for verify operations");
+            }
+            #[cfg(feature = "draft-pqc")]
+            PublicParams::MlKem1024X448(_) => {
+                bail!("ML KEM 1024 X448 can not be used for verify operations");
             }
             PublicParams::ECDH(
                 ref params @ EcdhPublicParams::Curve25519 { .. }

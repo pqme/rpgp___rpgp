@@ -487,6 +487,14 @@ fn create_signature(
         PlainSecretParams::X25519(_) => {
             bail!("X25519 can not be used for signing operations")
         }
+        #[cfg(feature = "draft-pqc")]
+        PlainSecretParams::MlKem768X25519 { .. } => {
+            bail!("ML KEM 768 X25519 can not be used for signing operations")
+        }
+        #[cfg(feature = "draft-pqc")]
+        PlainSecretParams::MlKem1024X448 { .. } => {
+            bail!("ML KEM 1024 X448 can not be used for signing operations")
+        }
         PlainSecretParams::X448(_) => {
             bail!("X448 can not be used for signing operations")
         }

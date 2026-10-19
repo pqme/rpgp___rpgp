@@ -12,6 +12,8 @@ use num_bigint::ModInverse;
 use sha2::Sha256;
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
+#[cfg(feature = "draft-pqc")]
+use crate::crypto::{ml_kem1024_x448, ml_kem768_x25519};
 use crate::{
     composed::PlainSessionKey,
     crypto::{
@@ -27,7 +29,6 @@ use crate::{
 };
 
 #[derive(Clone, PartialEq, Eq, derive_more::Debug, ZeroizeOnDrop)]
-#[allow(clippy::large_enum_variant)] // FIXME
 pub enum PlainSecretParams {
     RSA(rsa::SecretKey),
     DSA(dsa::SecretKey),
@@ -36,6 +37,10 @@ pub enum PlainSecretParams {
     Ed25519(ed25519::SecretKey),
     Ed25519Legacy(ed25519::SecretKey),
     X25519(x25519::SecretKey),
+    #[cfg(feature = "draft-pqc")]
+    MlKem768X25519(ml_kem768_x25519::SecretKey),
+    #[cfg(feature = "draft-pqc")]
+    MlKem1024X448(ml_kem1024_x448::SecretKey),
     Elgamal(elgamal::SecretKey),
     X448(x448::SecretKey),
     Ed448(ed448::SecretKey),
@@ -142,15 +147,37 @@ impl PlainSecretParams {
                 let key = crate::crypto::ed448::SecretKey::try_from_bytes(secret)?;
                 Self::Ed448(key)
             }
-            (PublicKeyAlgorithm::X25519, PublicParams::X25519(pub_params)) => {
+            (PublicKeyAlgorithm::X25519, PublicParams::X25519(_)) => {
                 let secret = i.read_array::<32>()?;
-                let key = crate::crypto::x25519::SecretKey::try_from_array(pub_params, secret)?;
+                let key = crate::crypto::x25519::SecretKey::try_from_array(secret)?;
                 Self::X25519(key)
             }
             (PublicKeyAlgorithm::X448, PublicParams::X448 { .. }) => {
                 let s = i.read_array::<56>()?;
                 let key = crate::crypto::x448::SecretKey::try_from_bytes(s)?;
                 Self::X448(key)
+            }
+            #[cfg(feature = "draft-pqc")]
+            (PublicKeyAlgorithm::MlKem768X25519, PublicParams::MlKem768X25519(_)) => {
+                // X25519
+                let x = i.read_array::<32>()?;
+                let x = x25519_dalek::StaticSecret::from(x);
+
+                // ML KEM
+                let ml_kem = i.read_array::<64>()?;
+                let key = crate::crypto::ml_kem768_x25519::SecretKey::try_from_parts(x, ml_kem)?;
+                Self::MlKem768X25519(key)
+            }
+            #[cfg(feature = "draft-pqc")]
+            (PublicKeyAlgorithm::MlKem1024X448, PublicParams::MlKem1024X448(_)) => {
+                // X448
+                let x = i.read_array::<56>()?;
+                let x = cx448::x448::Secret::from(x);
+
+                // ML KEM
+                let ml_kem = i.read_array::<64>()?;
+                let key = crate::crypto::ml_kem1024_x448::SecretKey::try_from_parts(x, ml_kem)?;
+                Self::MlKem1024X448(key)
             }
             (
                 alg,
@@ -165,6 +192,7 @@ impl PlainSecretParams {
                     pub_params: pub_params.clone(),
                 }
             }
+
             (_, _) => {
                 bail!("invalid combination {:?} - {:?}", alg, public_params);
             }
@@ -390,7 +418,76 @@ impl PlainSecretParams {
                     _ => bail!("unexpected: sym_alg {:?} for {:?}", sym_alg, typ),
                 };
             }
+            #[cfg(feature = "draft-pqc")]
+            (
+                PlainSecretParams::MlKem768X25519(ref priv_key),
+                PkeskBytes::MlKem768X25519 {
+                    ecdh_ciphertext: ephemeral,
+                    ml_kem_ciphertext,
+                    session_key,
+                    sym_alg,
+                },
+            ) => {
+                // Recipient public key (32 bytes)
+                let PublicParams::MlKem768X25519(params) = recipient.public_params() else {
+                    bail!(
+                        "Unexpected recipient public_params {:?} for ML KEM 768 X25519",
+                        recipient.public_params()
+                    );
+                };
 
+                let data = ml_kem768_x25519::EncryptionFields {
+                    ecdh_ciphertext: ephemeral.to_owned(),
+                    ml_kem_ciphertext,
+                    ecdh_pub_key: &params.x25519_key,
+                    ml_kem_pub_key: &params.ml_kem_key,
+                    encrypted_session_key: session_key,
+                };
+
+                let key = priv_key.decrypt(data)?;
+
+                return match (&typ, *sym_alg) {
+                    // We expect `sym_alg` to be set for v3 PKESK, and unset for v6 PKESK
+                    (EskType::V3_4, Some(sym_alg)) => Ok(PlainSessionKey::V3_4 { key, sym_alg }),
+                    (EskType::V6, None) => Ok(PlainSessionKey::V6 { key }),
+                    _ => bail!("unexpected: sym_alg {:?} for {:?}", sym_alg, typ),
+                };
+            }
+            #[cfg(feature = "draft-pqc")]
+            (
+                PlainSecretParams::MlKem1024X448(ref priv_key),
+                PkeskBytes::MlKem1024X448 {
+                    ecdh_ciphertext: ephemeral,
+                    ml_kem_ciphertext,
+                    session_key,
+                    sym_alg,
+                },
+            ) => {
+                // Recipient public key
+                let PublicParams::MlKem1024X448(params) = recipient.public_params() else {
+                    bail!(
+                        "Unexpected recipient public_params {:?} for ML KEM 1024 X448",
+                        recipient.public_params()
+                    );
+                };
+
+                let data = ml_kem1024_x448::EncryptionFields {
+                    ecdh_ciphertext: ephemeral,
+                    ml_kem_ciphertext,
+                    ecdh_pub_key: &params.x448_key,
+                    ml_kem_pub_key: &params.ml_kem_key,
+                    encrypted_session_key: session_key,
+                };
+
+                let key = priv_key.decrypt(data)?;
+
+                return match (&typ, *sym_alg) {
+                    // We expect `sym_alg` to be set for v3 PKESK, and unset for v6 PKESK
+                    (EskType::V3_4, Some(sym_alg)) => Ok(PlainSessionKey::V3_4 { key, sym_alg }),
+                    (EskType::V6, None) => Ok(PlainSessionKey::V6 { key }),
+                    _ => bail!("unexpected: sym_alg {:?} for {:?}", sym_alg, typ),
+                };
+            }
             (
                 PlainSecretParams::X448(ref priv_key),
                 PkeskBytes::X448 {
@@ -409,7 +506,7 @@ impl PlainSecretParams {
 
                 let data = crate::crypto::x448::EncryptionFields {
                     ephemeral_public_point: ephemeral.to_owned(),
-                    recipient_public: params.key,
+                    recipient_public: &params.key,
                     encrypted_session_key: session_key,
                 };
 
@@ -422,8 +519,7 @@ impl PlainSecretParams {
                     Ok(PlainSessionKey::V6 { key })
                 };
             }
-
-            (PlainSecretParams::Ed25519(_), _) => bail!("EdDSA is only used for signing"),
+            (PlainSecretParams::Ed25519(_), _) => bail!("Ed25519 is only used for signing"),
             _ => unimplemented_err!(
                 "Unsupported: PlainSecretParams {:?}, PkeskBytes {:?}",
                 self,
@@ -557,7 +653,16 @@ impl PlainSecretParams {
                 writer.write_all(&q)?;
             }
             PlainSecretParams::Ed25519(key) => {
-                writer.write_all(key.secret.as_bytes().as_ref())?;
+                let q = key.secret.to_bytes();
+                writer.write_all(&q)?;
+            }
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::MlKem768X25519(key) => {
+                key.to_writer(writer)?;
+            }
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::MlKem1024X448(key) => {
+                key.to_writer(writer)?;
             }
             PlainSecretParams::Ed448(key) => {
                 writer.write_all(key.secret.as_bytes().as_ref())?;
@@ -620,6 +725,10 @@ impl PlainSecretParams {
             }
             PlainSecretParams::X25519(_key) => 32,
             PlainSecretParams::Ed448(_key) => 57,
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::MlKem768X25519(key) => key.write_len(),
+            #[cfg(feature = "draft-pqc")]
+            PlainSecretParams::MlKem1024X448(key) => key.write_len(),
             PlainSecretParams::X448(_key) => 56,
             PlainSecretParams::Unknown { data, .. } => data.len(),
         }
@@ -710,6 +819,18 @@ mod tests {
                 PublicKeyAlgorithm::Ed448 => any::<crate::crypto::ed448::SecretKey>()
                     .prop_map(PlainSecretParams::Ed448)
                     .boxed(),
+                #[cfg(feature = "draft-pqc")]
+                PublicKeyAlgorithm::MlKem768X25519 => {
+                    any::<crate::crypto::ml_kem768_x25519::SecretKey>()
+                        .prop_map(PlainSecretParams::MlKem768X25519)
+                        .boxed()
+                }
+                #[cfg(feature = "draft-pqc")]
+                PublicKeyAlgorithm::MlKem1024X448 => {
+                    any::<crate::crypto::ml_kem1024_x448::SecretKey>()
+                        .prop_map(PlainSecretParams::MlKem1024X448)
+                        .boxed()
+                }
                 _ => {
                     unimplemented!("{:?}", alg)
                 }

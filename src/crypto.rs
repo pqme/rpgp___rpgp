@@ -19,6 +19,11 @@ pub mod sym;
 pub mod x25519;
 pub mod x448;
 
+#[cfg(feature = "draft-pqc")]
+pub mod ml_kem1024_x448;
+#[cfg(feature = "draft-pqc")]
+pub mod ml_kem768_x25519;
+
 pub trait Decryptor {
     type EncryptionFields<'a>;
 
